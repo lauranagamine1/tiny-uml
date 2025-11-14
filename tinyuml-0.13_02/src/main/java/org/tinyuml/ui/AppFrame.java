@@ -49,7 +49,19 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import org.tinyuml.draw.Label;
 import org.tinyuml.draw.DiagramElement;
 import org.tinyuml.draw.LabelChangeListener;
+import org.tinyuml.draw.Connection;
 import org.tinyuml.model.UmlModel;
+import org.tinyuml.model.Relation;
+import org.tinyuml.model.RelationType;
+import org.tinyuml.umldraw.structure.ClassElement;
+import org.tinyuml.umldraw.structure.ComponentElement;
+import org.tinyuml.umldraw.structure.PackageElement;
+import org.tinyuml.umldraw.structure.Association;
+import org.tinyuml.umldraw.structure.Dependency;
+import org.tinyuml.umldraw.structure.Inheritance;
+import org.tinyuml.umldraw.shared.NoteElement;
+import org.tinyuml.umldraw.shared.UmlConnection;
+import org.tinyuml.umldraw.shared.UmlDiagramElement;
 import org.tinyuml.util.AppCommandListener;
 import org.tinyuml.umldraw.structure.StructureDiagram;
 import org.tinyuml.model.UmlModelImpl;
@@ -80,6 +92,7 @@ implements EditorStateListener, AppCommandListener, SelectionListener {
   private JTabbedPane tabbedPane;
   private JLabel coordLabel = new JLabel("    ");
   private JLabel memLabel = new JLabel("    ");
+  private JLabel elementCountLabel = new JLabel("    ");
   private UmlModel umlModel;
   private DiagramEditor currentEditor;
   private transient Timer timer = new Timer();
@@ -213,6 +226,7 @@ implements EditorStateListener, AppCommandListener, SelectionListener {
                               label.getText());
       }
     });
+    updateElementCount();
   }
 
   /**
@@ -241,6 +255,7 @@ implements EditorStateListener, AppCommandListener, SelectionListener {
   private void installStatusbar() {
     JPanel statusbar = new JPanel(new BorderLayout());
     statusbar.add(coordLabel, BorderLayout.WEST);
+    statusbar.add(elementCountLabel, BorderLayout.CENTER);
     statusbar.add(memLabel, BorderLayout.EAST);
     getContentPane().add(statusbar, BorderLayout.SOUTH);
   }
@@ -275,6 +290,7 @@ implements EditorStateListener, AppCommandListener, SelectionListener {
    */
   public void stateChanged(DiagramEditor editor) {
     updateMenuAndToolbars(editor);
+    updateElementCount();
   }
 
   /**
@@ -284,6 +300,7 @@ implements EditorStateListener, AppCommandListener, SelectionListener {
     // spring loading is implemented here
     staticToolbarManager.doClick("SELECT_MODE");
     updateMenuAndToolbars(editor);
+    updateElementCount();
   }
 
   /**
@@ -291,6 +308,7 @@ implements EditorStateListener, AppCommandListener, SelectionListener {
    */
   public void elementRemoved(DiagramEditor editor) {
     updateMenuAndToolbars(editor);
+    updateElementCount();
   }
 
   /**
@@ -424,6 +442,7 @@ implements EditorStateListener, AppCommandListener, SelectionListener {
       diagram.setLabelText("Class diagram 1");
       tabbedPane.removeAll();
       createEditor(diagram);
+      updateElementCount();
     }
   }
 
@@ -469,6 +488,202 @@ implements EditorStateListener, AppCommandListener, SelectionListener {
     used /= (1024 * 1024);
     total /= (1024 * 1024);
     return String.format("used: %dM total: %dM   ", used, total);
+  }
+
+  /**
+   * Updates the element count label in the status bar.
+   */
+  private void updateElementCount() {
+    if (currentEditor == null) {
+      elementCountLabel.setText("");
+      System.out.println("[Element Count] No current editor available");
+      return;
+    }
+    
+    StructureDiagram diagram = currentEditor.getDiagram();
+    if (diagram == null) {
+      elementCountLabel.setText("");
+      System.out.println("[Element Count] No diagram available");
+      return;
+    }
+    
+    System.out.println("[Element Count] Starting count update...");
+    
+    int classCount = 0;
+    int componentCount = 0;
+    int packageCount = 0;
+    int noteCount = 0;
+    int associationCount = 0;
+    int dependencyCount = 0;
+    int compositionCount = 0;
+    int aggregationCount = 0;
+    int inheritanceCount = 0;
+    int interfaceRealizationCount = 0;
+    int noteConnectorCount = 0;
+    
+    // Count all elements in the diagram
+    int totalChildren = diagram.getChildren().size();
+    System.out.println("[Element Count] Total children in diagram: " + totalChildren);
+    
+    for (DiagramElement element : diagram.getChildren()) {
+      if (element instanceof ClassElement) {
+        classCount++;
+      } else if (element instanceof ComponentElement) {
+        componentCount++;
+      } else if (element instanceof PackageElement) {
+        packageCount++;
+      } else if (element instanceof NoteElement) {
+        noteCount++;
+      } else if (element instanceof Connection) {
+        // Count connection types
+        if (element instanceof UmlConnection) {
+          UmlConnection umlConn = (UmlConnection) element;
+          Relation relation = (Relation) umlConn.getModelElement();
+          if (relation != null) {
+            // Try to determine relation type from the connection instance
+            if (element instanceof Association) {
+              Association assoc = (Association) element;
+              Association.AssociationType assocType = assoc.getAssociationType();
+              if (assocType == Association.AssociationType.COMPOSITION) {
+                compositionCount++;
+              } else if (assocType == Association.AssociationType.AGGREGATION) {
+                aggregationCount++;
+              } else {
+                associationCount++;
+              }
+            } else if (element instanceof Dependency) {
+              dependencyCount++;
+            } else if (element instanceof Inheritance) {
+              inheritanceCount++;
+            } else {
+              // For other connection types, check by class name
+              String className = element.getClass().getSimpleName();
+              if (className.contains("InterfaceRealization")) {
+                interfaceRealizationCount++;
+              } else if (className.contains("NoteConnection")) {
+                noteConnectorCount++;
+              } else {
+                associationCount++;
+              }
+            }
+          }
+        }
+      }
+    }
+    
+    // Calculate total
+    int totalElements = classCount + componentCount + packageCount + noteCount
+        + associationCount + dependencyCount + compositionCount + aggregationCount
+        + inheritanceCount + interfaceRealizationCount + noteConnectorCount;
+    
+    // Log individual counts
+    System.out.println("[Element Count] Breakdown:");
+    System.out.println("  Classes: " + classCount);
+    System.out.println("  Components: " + componentCount);
+    System.out.println("  Packages: " + packageCount);
+    System.out.println("  Notes: " + noteCount);
+    System.out.println("  Associations: " + associationCount);
+    System.out.println("  Dependencies: " + dependencyCount);
+    System.out.println("  Compositions: " + compositionCount);
+    System.out.println("  Aggregations: " + aggregationCount);
+    System.out.println("  Inheritances: " + inheritanceCount);
+    System.out.println("  Interface Realizations: " + interfaceRealizationCount);
+    System.out.println("  Note Connectors: " + noteConnectorCount);
+    System.out.println("  Total: " + totalElements);
+    
+    // Build the count string in the format: Total Items : 06; Package:02, Class:02; Component: 02
+    StringBuilder countText = new StringBuilder();
+    countText.append("Total Items : ").append(String.format("%02d", totalElements));
+    
+    // Add categories separated by semicolons with extra spacing, with comma-separated items within each group
+    boolean firstItem = true;
+    
+    // Group 1: Packages and Classes (comma-separated if both present)
+    boolean hasPackageOrClass = false;
+    if (packageCount > 0) {
+      if (!firstItem) countText.append(" ;  ");
+      countText.append("Package:").append(String.format("%02d", packageCount));
+      firstItem = false;
+      hasPackageOrClass = true;
+    }
+    
+    if (classCount > 0) {
+      if (hasPackageOrClass) {
+        countText.append(", ");
+      } else if (!firstItem) {
+        countText.append(" ;  ");
+      }
+      countText.append("Class:").append(String.format("%02d", classCount));
+      firstItem = false;
+    }
+    
+    // Group 2: Components
+    if (componentCount > 0) {
+      if (!firstItem) countText.append(" ;  ");
+      countText.append("Component:").append(String.format("%02d", componentCount));
+      firstItem = false;
+    }
+    
+    // Group 3: Notes
+    if (noteCount > 0) {
+      if (!firstItem) countText.append(" ;  ");
+      countText.append("Note:").append(String.format("%02d", noteCount));
+      firstItem = false;
+    }
+    
+    // Group 4: Associations
+    if (associationCount > 0) {
+      if (!firstItem) countText.append(" ;  ");
+      countText.append("Association:").append(String.format("%02d", associationCount));
+      firstItem = false;
+    }
+    
+    // Group 5: Dependencies
+    if (dependencyCount > 0) {
+      if (!firstItem) countText.append(" ;  ");
+      countText.append("Dependency:").append(String.format("%02d", dependencyCount));
+      firstItem = false;
+    }
+    
+    // Group 6: Compositions
+    if (compositionCount > 0) {
+      if (!firstItem) countText.append(" ;  ");
+      countText.append("Composition:").append(String.format("%02d", compositionCount));
+      firstItem = false;
+    }
+    
+    // Group 7: Aggregations
+    if (aggregationCount > 0) {
+      if (!firstItem) countText.append(" ;  ");
+      countText.append("Aggregation:").append(String.format("%02d", aggregationCount));
+      firstItem = false;
+    }
+    
+    // Group 8: Inheritances
+    if (inheritanceCount > 0) {
+      if (!firstItem) countText.append(" ;  ");
+      countText.append("Inheritance:").append(String.format("%02d", inheritanceCount));
+      firstItem = false;
+    }
+    
+    // Group 9: Interface Realizations
+    if (interfaceRealizationCount > 0) {
+      if (!firstItem) countText.append(" ;  ");
+      countText.append("InterfaceRealization:").append(String.format("%02d", interfaceRealizationCount));
+      firstItem = false;
+    }
+    
+    // Group 10: Note Connectors
+    if (noteConnectorCount > 0) {
+      if (!firstItem) countText.append(" ;  ");
+      countText.append("NoteConnector:").append(String.format("%02d", noteConnectorCount));
+      firstItem = false;
+    }
+    
+    String finalText = countText.toString();
+    elementCountLabel.setText(finalText);
+    System.out.println("[Element Count] Status bar text: " + finalText);
+    System.out.println("[Element Count] Count update completed.");
   }
 
   /**
@@ -531,6 +746,7 @@ implements EditorStateListener, AppCommandListener, SelectionListener {
           tabbedPane.removeAll();
           createEditor((StructureDiagram) umlModel.getDiagrams().get(0));
           updateFrameTitle();
+          updateElementCount();
         } catch (IOException ex) {
           JOptionPane.showMessageDialog(this, ex.getMessage(),
             getResourceString("error.readfile.title"),
@@ -629,7 +845,7 @@ implements EditorStateListener, AppCommandListener, SelectionListener {
 	  if(hasSelection)
 	    lastCopiedElements = getCurrentEditor().getSelectedElements();
 
-	  //adicionalmente, hay que habilitar el botón PASTE!
+	  //adicionalmente, hay que habilitar el botï¿½n PASTE!
 	  menumanager.enableMenuItem("PASTE", hasSelection);
 	  toolbarmanager.enableButton("PASTE", hasSelection);
   }
